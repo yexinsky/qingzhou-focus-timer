@@ -7,12 +7,15 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/layout_utils.dart';
 import '../../core/utils/time_formatter.dart';
 import '../../core/widgets/adaptive_bottom_sheet.dart';
+import '../../providers/ambient_sound_provider.dart';
 import '../../providers/timer_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/college_preference_provider.dart';
 import '../../providers/stats_provider.dart';
 import '../../data/models/college_preference.dart';
 import '../../data/models/task.dart';
+import '../settings/ambient_sound_settings_sheet.dart';
+import 'widgets/custom_duration_sheet.dart';
 import 'widgets/timer_ring.dart';
 import 'widgets/task_selector_sheet.dart';
 
@@ -27,6 +30,9 @@ class _FocusViewState extends ConsumerState<FocusView>
     with SingleTickerProviderStateMixin {
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
+  final TextEditingController _noteController = TextEditingController();
+  String? _noteSessionId;
+  bool _noteSaved = false;
 
   @override
   void initState() {
@@ -39,7 +45,11 @@ class _FocusViewState extends ConsumerState<FocusView>
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
     // 页面挂载时计时可能已在运行（如快照恢复），按当前状态起停呼吸动画。
-    _syncPulse(ref.read(timerProvider).state);
+    final initialTimer = ref.read(timerProvider);
+    _syncPulse(initialTimer.state);
+    _noteSessionId = initialTimer.lastCompletedSessionId;
+    _noteController.text = initialTimer.lastCompletedSessionNote;
+    _noteSaved = initialTimer.lastCompletedSessionNote.isNotEmpty;
   }
 
   /// 呼吸动画仅计时运行中播放，其余状态停掉常驻 Ticker 以省电并允许 settle。
@@ -54,6 +64,7 @@ class _FocusViewState extends ConsumerState<FocusView>
 
   @override
   void dispose() {
+    _noteController.dispose();
     _pulseController.dispose();
     super.dispose();
   }
@@ -97,8 +108,18 @@ class _FocusViewState extends ConsumerState<FocusView>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<TimerStateData>(timerProvider, (_, next) {
+      if (next.lastCompletedSessionId != _noteSessionId) {
+        _noteSessionId = next.lastCompletedSessionId;
+        _noteController.text = next.lastCompletedSessionNote;
+        setState(() => _noteSaved = next.lastCompletedSessionNote.isNotEmpty);
+      }
+    });
     final timerState = ref.watch(timerProvider);
     _syncPulse(timerState.state);
+    final ambientEnabled = ref.watch(
+      ambientSoundProvider.select((s) => s.enabled),
+    );
     final preferences = ref.watch(collegePreferenceProvider);
     final countdown = ref.watch(examCountdownProvider);
     final todayMinutes = ref.watch(statsProvider).getTodayStats().totalMinutes;
@@ -139,7 +160,7 @@ class _FocusViewState extends ConsumerState<FocusView>
                 // 旧实现把两者塞进「居中」的内容列里，内容不足一屏时整列被垂直
                 // 居中，费曼入口浮到约 1/4 屏高处、上下各留一大片空白，
                 // 看起来像一块悬空漂着的文字；移到固定栏后页面有了明确的顶部边界。
-                _buildTopBar(timerState, subjectColor),
+                _buildTopBar(timerState, subjectColor, ambientEnabled),
                 if (hasGoalBanner)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),
@@ -251,8 +272,12 @@ class _FocusViewState extends ConsumerState<FocusView>
     );
   }
 
-  /// 顶部固定栏：左侧当前计时状态，右侧费曼学习入口。
-  Widget _buildTopBar(TimerStateData timerState, Color subjectColor) {
+  /// 顶部固定栏：左侧当前计时状态，右侧氛围音快捷开关与费曼学习入口。
+  Widget _buildTopBar(
+    TimerStateData timerState,
+    Color subjectColor,
+    bool ambientEnabled,
+  ) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 10, 8, 4),
       child: Row(
@@ -265,9 +290,29 @@ class _FocusViewState extends ConsumerState<FocusView>
               child: _buildStatusBadge(timerState, subjectColor),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
+          _buildAmbientButton(ambientEnabled, subjectColor),
+          const SizedBox(width: 4),
           _buildFeynmanEntry(),
         ],
+      ),
+    );
+  }
+
+  Widget _buildAmbientButton(bool enabled, Color subjectColor) {
+    return IconButton(
+      tooltip: '氛围音',
+      onPressed: () => AmbientSoundSettingsSheet.show(context),
+      icon: Icon(
+        enabled ? Icons.graphic_eq_rounded : Icons.music_note_outlined,
+        size: 20,
+        color: enabled ? subjectColor : AppColors.textSecondary,
+      ),
+      padding: const EdgeInsets.all(6),
+      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+      style: IconButton.styleFrom(
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        backgroundColor: enabled ? subjectColor.withValues(alpha: 0.12) : null,
       ),
     );
   }
@@ -409,13 +454,17 @@ class _FocusViewState extends ConsumerState<FocusView>
             ),
           ),
           const SizedBox(width: 8),
-          Text(
-            statusText,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 1.5,
-              color: isPaused ? AppColors.textSecondary : subjectColor,
+          Flexible(
+            child: Text(
+              statusText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 1.5,
+                color: isPaused ? AppColors.textSecondary : subjectColor,
+              ),
             ),
           ),
         ],
@@ -579,8 +628,50 @@ class _FocusViewState extends ConsumerState<FocusView>
   Widget _buildDurationChips(TimerStateData timerState) {
     final durations = [25, 45, 60];
     final currentMinutes = timerState.totalTime ~/ 60;
+    final isCustomSelected =
+        !timerState.isFlexible &&
+        currentMinutes > 0 &&
+        !durations.contains(currentMinutes);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     const horizontalPadding = 16.0;
+
+    Widget buildChip({
+      required String label,
+      required bool isSelected,
+      required VoidCallback onTap,
+    }) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: GestureDetector(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? (isDark ? AppColors.primaryDark : AppColors.primaryLight)
+                  : (isDark ? AppColors.dividerDark : AppColors.dividerLight)
+                        .withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: isSelected
+                    ? Colors.white
+                    : (isDark
+                          ? AppColors.textPrimaryDark
+                          : AppColors.textPrimary),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -597,48 +688,27 @@ class _FocusViewState extends ConsumerState<FocusView>
             child: Row(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
-              children: durations.map((minutes) {
-                final isSelected = currentMinutes == minutes;
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: GestureDetector(
+              children: [
+                ...durations.map(
+                  (minutes) => buildChip(
+                    label: '$minutes分钟',
+                    isSelected:
+                        !timerState.isFlexible && currentMinutes == minutes,
                     onTap: () =>
                         ref.read(timerProvider.notifier).setDuration(minutes),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? (isDark
-                                  ? AppColors.primaryDark
-                                  : AppColors.primaryLight)
-                            : (isDark
-                                      ? AppColors.dividerDark
-                                      : AppColors.dividerLight)
-                                  .withValues(alpha: 0.5),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        '${minutes}分钟',
-                        maxLines: 1,
-                        softWrap: false,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: isSelected
-                              ? Colors.white
-                              : (isDark
-                                    ? AppColors.textPrimaryDark
-                                    : AppColors.textPrimary),
-                        ),
-                      ),
-                    ),
                   ),
-                );
-              }).toList(),
+                ),
+                buildChip(
+                  label: isCustomSelected ? '${currentMinutes}m' : '自定义',
+                  isSelected: isCustomSelected,
+                  onTap: () => CustomDurationSheet.show(
+                    context,
+                    initialMinutes: currentMinutes > 0 ? currentMinutes : 25,
+                    onConfirm: (minutes) =>
+                        ref.read(timerProvider.notifier).setDuration(minutes),
+                  ),
+                ),
+              ],
             ),
           ),
         );
@@ -710,11 +780,89 @@ class _FocusViewState extends ConsumerState<FocusView>
     );
   }
 
+  Future<void> _saveSessionNote() async {
+    await ref
+        .read(timerProvider.notifier)
+        .saveLastSessionNote(_noteController.text);
+    if (!mounted) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _noteSaved = true);
+  }
+
+  Widget _buildSessionNoteCard(Color subjectColor) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 420),
+      padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.cardDark : AppColors.cardLight,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: (isDark ? AppColors.dividerDark : AppColors.dividerLight)
+              .withValues(alpha: 0.8),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _noteController,
+              minLines: 1,
+              maxLines: 2,
+              maxLength: 120,
+              buildCounter:
+                  (
+                    _, {
+                    required currentLength,
+                    required isFocused,
+                    required maxLength,
+                  }) => null,
+              textInputAction: TextInputAction.done,
+              onChanged: (_) {
+                if (_noteSaved) setState(() => _noteSaved = false);
+              },
+              onSubmitted: (_) => _saveSessionNote(),
+              style: Theme.of(context).textTheme.bodyMedium,
+              decoration: InputDecoration(
+                hintText: '记一句本次收获（可选）',
+                hintStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: AppColors.textSecondary.withValues(alpha: 0.7),
+                ),
+                isDense: true,
+                border: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(vertical: 6),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          ClampedTextScale(
+            maxScaleFactor: 1.25,
+            child: TextButton(
+              onPressed: _saveSessionNote,
+              style: TextButton.styleFrom(
+                foregroundColor: _noteSaved ? AppColors.success : subjectColor,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                minimumSize: const Size(0, 34),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(_noteSaved ? '已保存' : '保存'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildCompletionActions(
     TimerStateData timerState,
     Color subjectColor,
   ) {
     final completedFocus = timerState.sessionType == SessionType.focus;
+    final showNoteInput =
+        completedFocus && timerState.lastCompletedSessionId != null;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Column(
@@ -723,6 +871,10 @@ class _FocusViewState extends ConsumerState<FocusView>
             completedFocus ? '本轮专注已完成' : '休息结束，准备继续',
             style: Theme.of(context).textTheme.titleMedium,
           ),
+          if (showNoteInput) ...[
+            const SizedBox(height: 12),
+            _buildSessionNoteCard(subjectColor),
+          ],
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: () {

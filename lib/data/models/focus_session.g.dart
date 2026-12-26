@@ -22,13 +22,14 @@ class FocusSessionAdapter extends TypeAdapter<FocusSession> {
       type: fields[6] as String,
       dateKey: fields[7] as String,
       timerMode: fields[8] as String? ?? 'countdown',
+      note: fields[9] as String? ?? '',
     );
   }
 
   @override
   void write(BinaryWriter writer, FocusSession obj) {
     writer
-      ..writeByte(9)
+      ..writeByte(10)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -46,7 +47,9 @@ class FocusSessionAdapter extends TypeAdapter<FocusSession> {
       ..writeByte(7)
       ..write(obj.dateKey)
       ..writeByte(8)
-      ..write(obj.timerMode);
+      ..write(obj.timerMode)
+      ..writeByte(9)
+      ..write(obj.note);
   }
 
   @override

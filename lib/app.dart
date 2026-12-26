@@ -8,6 +8,7 @@ import 'core/theme/app_theme.dart';
 import 'core/widgets/splash_overlay.dart';
 import 'core/widgets/update_dialog.dart';
 import 'providers/ambient_sound_provider.dart';
+import 'providers/settings_provider.dart';
 import 'providers/timer_provider.dart';
 import 'providers/update_provider.dart';
 import 'router/app_router.dart';
@@ -85,12 +86,13 @@ class _QingzhouAppState extends ConsumerState<QingzhouApp> {
 
   @override
   Widget build(BuildContext context) {
+    final themeMode = ref.watch(settingsProvider.select((s) => s.themeMode));
     return MaterialApp.router(
       title: '轻舟',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
-      themeMode: ThemeMode.system,
+      themeMode: themeMode,
       routerConfig: appRouter,
       // 首页在启动页下方先行构建，启动页淡出后即可直接使用
       builder: (context, child) => Stack(

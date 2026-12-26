@@ -24,6 +24,8 @@ class Task extends HiveObject {
   final String note;
   @HiveField(8)
   final int estimatedPomodoros;
+  @HiveField(9)
+  final String? repeatRuleId;
 
   Task({
     required this.id,
@@ -35,6 +37,7 @@ class Task extends HiveObject {
     this.priority = 1,
     this.note = '',
     this.estimatedPomodoros = 1,
+    this.repeatRuleId,
   });
 
   Task copyWith({
@@ -47,6 +50,7 @@ class Task extends HiveObject {
     int? priority,
     String? note,
     int? estimatedPomodoros,
+    String? repeatRuleId,
   }) => Task(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -57,6 +61,7 @@ class Task extends HiveObject {
     priority: priority ?? this.priority,
     note: note ?? this.note,
     estimatedPomodoros: estimatedPomodoros ?? this.estimatedPomodoros,
+    repeatRuleId: repeatRuleId ?? this.repeatRuleId,
   );
 
   Map<String, dynamic> toJson() => {
@@ -69,6 +74,7 @@ class Task extends HiveObject {
     'priority': priority,
     'note': note,
     'estimatedPomodoros': estimatedPomodoros,
+    'repeatRuleId': repeatRuleId,
   };
 
   factory Task.fromJson(Map<String, dynamic> json) => Task(
@@ -81,5 +87,6 @@ class Task extends HiveObject {
     priority: json['priority'] as int? ?? 1,
     note: json['note'] as String? ?? '',
     estimatedPomodoros: json['estimatedPomodoros'] as int? ?? 1,
+    repeatRuleId: json['repeatRuleId'] as String?,
   );
 }

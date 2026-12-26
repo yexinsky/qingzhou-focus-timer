@@ -83,3 +83,27 @@ class WeeklyStats {
     return percentages;
   }
 }
+
+/// 连续学习天数与个人最佳纪录。
+class StudyStreak {
+  final int currentStreak;
+  final int longestStreak;
+  final int bestDayMinutes;
+  final String? bestDayDateKey;
+  final int totalStudyDays;
+
+  const StudyStreak({
+    required this.currentStreak,
+    required this.longestStreak,
+    required this.bestDayMinutes,
+    required this.bestDayDateKey,
+    required this.totalStudyDays,
+  });
+
+  const StudyStreak.empty()
+    : currentStreak = 0,
+      longestStreak = 0,
+      bestDayMinutes = 0,
+      bestDayDateKey = null,
+      totalStudyDays = 0;
+}

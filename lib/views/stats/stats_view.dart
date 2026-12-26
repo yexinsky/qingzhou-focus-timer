@@ -5,9 +5,13 @@ import '../../core/utils/layout_utils.dart';
 import '../../core/utils/time_formatter.dart';
 import '../../core/widgets/adaptive_bottom_sheet.dart';
 import '../../providers/stats_provider.dart';
+import '../../providers/timer_provider.dart';
 import '../../data/models/daily_stats.dart';
 import '../../data/models/focus_session.dart';
 import 'widgets/stat_card.dart';
+import 'widgets/streak_card.dart';
+import 'widgets/manual_session_sheet.dart';
+import 'widgets/study_share_card_sheet.dart';
 import 'widgets/weekly_chart.dart';
 import 'widgets/subject_pie_chart.dart';
 import 'widgets/study_heatmap.dart';
@@ -72,6 +76,8 @@ class _StatsViewState extends ConsumerState<StatsView> {
                     SizedBox(height: gap),
                     _buildTabSelector(),
                     SizedBox(height: gap),
+                    _buildStreakSection(),
+                    SizedBox(height: gap),
                     _buildHeatmapSection(),
                     SizedBox(height: gap),
                     _buildStatsCards(period),
@@ -96,20 +102,53 @@ class _StatsViewState extends ConsumerState<StatsView> {
     StatsTab.month => '本月',
   };
 
-  Widget _buildHeader() => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 24),
-    child: Align(
-      alignment: Alignment.centerLeft,
-      child: Text(
-        '数据统计',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: Theme.of(
-          context,
-        ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w300),
+  Widget _buildHeader() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = isDark ? AppColors.primaryDark : AppColors.primaryLight;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '数据统计',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(
+                context,
+              ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w300),
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton.icon(
+            onPressed: () => ManualSessionSheet.show(context),
+            style: TextButton.styleFrom(
+              foregroundColor: primary,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            icon: const Icon(Icons.add_circle_outline, size: 18),
+            label: const ClampedTextScale(child: Text('补录')),
+          ),
+          IconButton(
+            tooltip: '分享学习卡片',
+            onPressed: () => StudyShareCardSheet.show(context),
+            icon: Icon(Icons.ios_share_rounded, size: 20, color: primary),
+            visualDensity: VisualDensity.compact,
+          ),
+        ],
       ),
-    ),
-  );
+    );
+  }
+
+  Widget _buildStreakSection() {
+    final streak = ref.watch(studyStreakProvider);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: StreakCard(streak: streak),
+    );
+  }
 
   Widget _buildTabSelector() => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -172,10 +211,14 @@ class _StatsViewState extends ConsumerState<StatsView> {
   }
 
   void _showDayDetail(DailyStats stats, DateTime date) {
+    final sessions = ref
+        .read(taskRepositoryProvider)
+        .getSessionsByDate(stats.dateKey);
     showAdaptiveBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (_) => DayDetailSheet(stats: stats, date: date),
+      builder: (_) =>
+          DayDetailSheet(stats: stats, date: date, sessions: sessions),
     );
   }
 
@@ -312,6 +355,12 @@ class _StatsViewState extends ConsumerState<StatsView> {
           const SizedBox(height: 12),
           ...sessions.map((session) {
             final color = AppColors.getSubjectColor(session.subject);
+            final metaParts = <String>[
+              session.subject,
+              if (session.isFlexible) '灵活计时',
+              if (session.isManual) '手动补录',
+            ];
+            final trimmedNote = session.note.trim();
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Container(
@@ -320,32 +369,65 @@ class _StatsViewState extends ConsumerState<StatsView> {
                   color: color.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: color,
-                        shape: BoxShape.circle,
-                      ),
+                    Row(
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: color,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            session.taskTitle?.trim().isNotEmpty == true
+                                ? session.taskTitle!
+                                : '自由专注',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${session.duration ~/ 60}分钟',
+                          maxLines: 1,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: AppColors.textSecondary),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
+                    Padding(
+                      padding: const EdgeInsets.only(left: 18, top: 2),
                       child: Text(
-                        session.taskTitle ?? '自由专注',
+                        metaParts.join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${session.duration ~/ 60}分钟',
-                      maxLines: 1,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: AppColors.textSecondary,
+                    if (trimmedNote.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 18, top: 4),
+                        child: Text(
+                          trimmedNote,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: AppColors.textSecondary.withValues(
+                                  alpha: 0.85,
+                                ),
+                              ),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),

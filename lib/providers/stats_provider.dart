@@ -16,6 +16,11 @@ final yearStatsProvider = Provider<List<DailyStats>>((ref) {
   return ref.watch(statsProvider).getYearStats();
 });
 
+final studyStreakProvider = Provider<StudyStreak>((ref) {
+  ref.watch(statsRefreshProvider);
+  return ref.watch(statsProvider).getStudyStreak();
+});
+
 class StatsNotifier {
   final TaskRepository _taskRepo;
   final DateTime Function() _now;
@@ -52,6 +57,75 @@ class StatsNotifier {
 
   DailyStats getStatsForDate(DateTime date) =>
       _statsForDate(date, _groupSessionsByDate());
+
+  /// 计算当前连续打卡天数、历史最长连续天数与单日最高专注时长。
+  /// 今天尚未学习但昨天有记录时，当前连续从昨天起算（避免当天刚开始就清零）。
+  StudyStreak getStudyStreak() {
+    final grouped = _groupSessionsByDate();
+    if (grouped.isEmpty) return const StudyStreak.empty();
+
+    final dayMinutes = <String, int>{};
+    var bestMinutes = 0;
+    String? bestDateKey;
+
+    for (final entry in grouped.entries) {
+      final totalSeconds = entry.value.fold<int>(
+        0,
+        (sum, s) => sum + s.duration,
+      );
+      final minutes = totalSeconds ~/ 60;
+      if (minutes > 0) {
+        dayMinutes[entry.key] = minutes;
+        if (minutes > bestMinutes ||
+            (minutes == bestMinutes &&
+                (bestDateKey == null ||
+                    entry.key.compareTo(bestDateKey) > 0))) {
+          bestMinutes = minutes;
+          bestDateKey = entry.key;
+        }
+      }
+    }
+
+    if (dayMinutes.isEmpty) return const StudyStreak.empty();
+
+    final sortedDates = dayMinutes.keys.map(DateTime.parse).toList()..sort();
+    var longest = 1;
+    var run = 1;
+    for (var i = 1; i < sortedDates.length; i++) {
+      final diff = sortedDates[i].difference(sortedDates[i - 1]).inDays;
+      if (diff == 1) {
+        run++;
+        if (run > longest) longest = run;
+      } else if (diff > 1) {
+        run = 1;
+      }
+    }
+
+    final today = _dateOnly(_now());
+    final todayKey = _dateKey(today);
+    final yesterday = today.subtract(const Duration(days: 1));
+    final yesterdayKey = _dateKey(yesterday);
+
+    var current = 0;
+    DateTime? cursor;
+    if (dayMinutes.containsKey(todayKey)) {
+      cursor = today;
+    } else if (dayMinutes.containsKey(yesterdayKey)) {
+      cursor = yesterday;
+    }
+    while (cursor != null && dayMinutes.containsKey(_dateKey(cursor))) {
+      current++;
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+
+    return StudyStreak(
+      currentStreak: current,
+      longestStreak: longest,
+      bestDayMinutes: bestMinutes,
+      bestDayDateKey: bestDateKey,
+      totalStudyDays: dayMinutes.length,
+    );
+  }
 
   List<FocusSession> getRecentSessions({int limit = 10}) =>
       _taskRepo.getRecentSessions(limit: limit);

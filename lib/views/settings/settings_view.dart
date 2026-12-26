@@ -72,6 +72,17 @@ class SettingsView extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 32),
+            _section(context, '外观', Icons.palette_outlined, [
+              SettingTile(
+                title: '主题模式',
+                subtitle: _themeModeLabel(settings.themeMode),
+                showDivider: false,
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () =>
+                    _showThemeModeSheet(context, ref, settings.themeMode),
+              ),
+            ]),
+            const SizedBox(height: 24),
             _section(context, '专注计时', Icons.timer_outlined, [
               _duration(
                 context,
@@ -121,6 +132,25 @@ class SettingsView extends ConsumerWidget {
                 min: 1,
                 max: 24,
                 unit: '段',
+              ),
+              _switch(
+                context,
+                '自动开始休息',
+                '专注结束后自动进入休息倒计时',
+                settings.autoStartBreak,
+                primaryColor,
+                (v) => ref.read(settingsProvider.notifier).setAutoStartBreak(v),
+              ),
+              _switch(
+                context,
+                '自动开始下一轮',
+                '休息结束后自动开始下一轮专注',
+                settings.autoStartNextFocus,
+                primaryColor,
+                (v) => ref
+                    .read(settingsProvider.notifier)
+                    .setAutoStartNextFocus(v),
+                divider: false,
               ),
             ]),
             const SizedBox(height: 24),
@@ -486,9 +516,111 @@ class SettingsView extends ConsumerWidget {
     }
   }
 
+  String _themeModeLabel(ThemeMode mode) => switch (mode) {
+    ThemeMode.system => '跟随系统',
+    ThemeMode.light => '浅色模式',
+    ThemeMode.dark => '深色模式',
+  };
+
+  void _showThemeModeSheet(
+    BuildContext context,
+    WidgetRef ref,
+    ThemeMode currentMode,
+  ) {
+    showAdaptiveBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _ThemeModeSheet(
+        currentMode: currentMode,
+        onSelected: (mode) =>
+            ref.read(settingsProvider.notifier).setThemeMode(mode),
+      ),
+    );
+  }
+
   void _showError(BuildContext context, String message) => ScaffoldMessenger.of(
     context,
   ).showSnackBar(SnackBar(content: Text(message)));
+}
+
+class _ThemeModeSheet extends StatelessWidget {
+  final ThemeMode currentMode;
+  final ValueChanged<ThemeMode> onSelected;
+
+  const _ThemeModeSheet({required this.currentMode, required this.onSelected});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = isDark ? AppColors.primaryDark : AppColors.primaryLight;
+    final options = const [
+      (
+        mode: ThemeMode.system,
+        label: '跟随系统',
+        subtitle: '随设备深浅外观自动切换',
+        icon: Icons.brightness_auto_outlined,
+      ),
+      (
+        mode: ThemeMode.light,
+        label: '浅色模式',
+        subtitle: '始终使用明亮柔和的浅色界面',
+        icon: Icons.light_mode_outlined,
+      ),
+      (
+        mode: ThemeMode.dark,
+        label: '深色模式',
+        subtitle: '始终使用低眩光的深色界面',
+        icon: Icons.dark_mode_outlined,
+      ),
+    ];
+
+    return AdaptiveSheetBody(
+      child: Container(
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            24,
+            16,
+            24,
+            adaptiveSheetBottomPadding(context),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.textSecondary.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text('主题模式', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 16),
+              for (var i = 0; i < options.length; i++)
+                SettingTile(
+                  title: options[i].label,
+                  subtitle: options[i].subtitle,
+                  icon: options[i].icon,
+                  showDivider: i < options.length - 1,
+                  trailing: currentMode == options[i].mode
+                      ? Icon(Icons.check_rounded, color: primary, size: 22)
+                      : null,
+                  onTap: () {
+                    onSelected(options[i].mode);
+                    Navigator.pop(context);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// 电池优化白名单状态查询与申请入口，附各机型后台设置路径指引。

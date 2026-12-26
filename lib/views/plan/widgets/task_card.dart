@@ -92,6 +92,8 @@ class TaskCard extends StatelessWidget {
                     const SizedBox(height: 7),
                     Wrap(
                       spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
                           task.subject,
@@ -104,6 +106,36 @@ class TaskCard extends StatelessWidget {
                             fontSize: 12,
                           ),
                         ),
+                        if (task.repeatRuleId != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: color.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.repeat_rounded,
+                                  size: 12,
+                                  color: color,
+                                ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  '重复',
+                                  style: TextStyle(
+                                    color: color,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                       ],
                     ),
                   ],

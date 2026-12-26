@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../data/models/task.dart';
 import '../data/repositories/task_repository.dart';
+import 'recurring_task_provider.dart';
 import 'stats_provider.dart';
 import 'timer_provider.dart';
 
@@ -12,9 +13,12 @@ final selectedPlanDateProvider = StateProvider<DateTime>(
 final tasksProvider = StateNotifierProvider<TasksNotifier, List<Task>>((ref) {
   final repo = ref.watch(taskRepositoryProvider);
   final selectedDate = ref.watch(selectedPlanDateProvider);
+  ref.watch(recurringTaskRulesProvider);
+  final recurringRules = ref.read(recurringTaskRulesProvider.notifier);
   return TasksNotifier(
     repo,
     selectedDate,
+    recurringRules: recurringRules,
     onChanged: () {
       ref.read(statsRefreshProvider.notifier).state++;
     },
@@ -24,17 +28,36 @@ final tasksProvider = StateNotifierProvider<TasksNotifier, List<Task>>((ref) {
 class TasksNotifier extends StateNotifier<List<Task>> {
   final TaskRepository _taskRepo;
   final void Function()? _onChanged;
+  final RecurringTaskRulesNotifier? _recurringRules;
   final DateTime selectedDate;
-  TasksNotifier(this._taskRepo, this.selectedDate, {void Function()? onChanged})
-    : _onChanged = onChanged,
-      super([]) {
+  TasksNotifier(
+    this._taskRepo,
+    this.selectedDate, {
+    void Function()? onChanged,
+    RecurringTaskRulesNotifier? recurringRules,
+  }) : _onChanged = onChanged,
+       _recurringRules = recurringRules,
+       super([]) {
     _loadTasks();
+    if (_recurringRules != null) {
+      _materializeRecurring();
+    }
   }
 
   String get selectedDateKey => dateKey(selectedDate);
   static String dateKey(DateTime date) =>
       '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
   void _loadTasks() => state = _taskRepo.getTasksByDate(selectedDateKey);
+
+  Future<void> _materializeRecurring() async {
+    final rules = _recurringRules;
+    if (rules == null) return;
+    final added = await rules.materializeForDate(selectedDate, _taskRepo);
+    if (!mounted) return;
+    if (added) {
+      _changed();
+    }
+  }
 
   Future<void> addTask(
     String title,
@@ -43,6 +66,7 @@ class TasksNotifier extends StateNotifier<List<Task>> {
     int priority = 1,
     String note = '',
     int estimatedPomodoros = 1,
+    String? repeatRuleId,
   }) async {
     await _taskRepo.addTask(
       Task(
@@ -55,6 +79,7 @@ class TasksNotifier extends StateNotifier<List<Task>> {
         priority: priority,
         note: note,
         estimatedPomodoros: estimatedPomodoros,
+        repeatRuleId: repeatRuleId,
       ),
     );
     _changed();
@@ -66,8 +91,21 @@ class TasksNotifier extends StateNotifier<List<Task>> {
   }
 
   Future<void> deleteTask(String id) async {
+    Task? target;
+    for (final task in state) {
+      if (task.id == id) {
+        target = task;
+        break;
+      }
+    }
     await _taskRepo.deleteTask(id);
-    _changed();
+    if (target?.repeatRuleId != null && _recurringRules != null) {
+      await _recurringRules.skipDate(target!.repeatRuleId!, target.dateKey);
+    }
+    if (mounted) {
+      _loadTasks();
+    }
+    _onChanged?.call();
   }
 
   Future<void> updateTask(Task task) async {

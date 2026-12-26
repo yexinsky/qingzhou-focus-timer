@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/layout_utils.dart';
 import '../../../core/widgets/adaptive_bottom_sheet.dart';
+import '../../../data/models/recurring_task_rule.dart';
 import '../../../data/models/task.dart';
 import '../../../providers/subject_provider.dart';
 import '../../widgets/subject_manage_sheet.dart';
@@ -12,11 +14,13 @@ class AddTaskSheet extends ConsumerStatefulWidget {
   final Task? task;
   final DateTime initialDate;
   final ValueChanged<List<Task>> onSave;
+  final ValueChanged<RecurringTaskRule>? onSaveRecurring;
   const AddTaskSheet({
     super.key,
     this.task,
     required this.initialDate,
     required this.onSave,
+    this.onSaveRecurring,
   });
   @override
   ConsumerState<AddTaskSheet> createState() => _AddTaskSheetState();
@@ -30,6 +34,8 @@ class _AddTaskSheetState extends ConsumerState<AddTaskSheet> {
   DateTime? _rangeEnd;
   late int _priority;
   late int _estimated;
+  String? _repeatFrequency;
+  final Set<int> _repeatWeekdays = {1, 2, 3, 4, 5};
 
   @override
   void initState() {
@@ -61,8 +67,9 @@ class _AddTaskSheetState extends ConsumerState<AddTaskSheet> {
   /// 已有终点或编辑已有任务时回到单日选择。
   void _onCalendarDate(DateTime d) {
     setState(() {
-      if (widget.task != null) {
-        _date = d;
+      if (widget.task != null || _repeatFrequency != null) {
+        _date = DateTime(d.year, d.month, d.day);
+        _rangeEnd = null;
         return;
       }
       final day = DateTime(d.year, d.month, d.day);
@@ -83,6 +90,28 @@ class _AddTaskSheetState extends ConsumerState<AddTaskSheet> {
   void _submit() {
     if (_title.text.trim().isEmpty) return;
     final old = widget.task;
+    if (old == null &&
+        _repeatFrequency != null &&
+        widget.onSaveRecurring != null) {
+      final sortedWeekdays = _repeatWeekdays.toList()..sort();
+      widget.onSaveRecurring!(
+        RecurringTaskRule(
+          id: const Uuid().v4(),
+          title: _title.text.trim(),
+          subject: _subject,
+          priority: _priority,
+          note: _note.text.trim(),
+          estimatedPomodoros: _estimated,
+          frequency: _repeatFrequency!,
+          weekdays: sortedWeekdays.isEmpty
+              ? const [1, 2, 3, 4, 5]
+              : sortedWeekdays,
+          startDateKey: _key(_date),
+        ),
+      );
+      Navigator.pop(context);
+      return;
+    }
     final end = old == null ? _rangeEnd : null;
     final days = end == null
         ? [_date]
@@ -227,12 +256,14 @@ class _AddTaskSheetState extends ConsumerState<AddTaskSheet> {
               ClampedTextScale(
                 child: MonthCalendar(
                   selectedDate: _date,
-                  rangeEnd: widget.task == null ? _rangeEnd : null,
+                  rangeEnd: widget.task == null && _repeatFrequency == null
+                      ? _rangeEnd
+                      : null,
                   showMarks: false,
                   onDateSelected: _onCalendarDate,
                 ),
               ),
-              if (widget.task == null) ...[
+              if (widget.task == null && _repeatFrequency == null) ...[
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -258,6 +289,85 @@ class _AddTaskSheetState extends ConsumerState<AddTaskSheet> {
                       ),
                   ],
                 ),
+              ],
+              if (widget.task == null) ...[
+                const SizedBox(height: 16),
+                ClampedTextScale(
+                  child: Text(
+                    '重复',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('不重复'),
+                      selected: _repeatFrequency == null,
+                      onSelected: (_) =>
+                          setState(() => _repeatFrequency = null),
+                    ),
+                    ChoiceChip(
+                      label: const Text('每天'),
+                      selected:
+                          _repeatFrequency == RecurringTaskRule.frequencyDaily,
+                      onSelected: (_) => setState(() {
+                        _repeatFrequency = RecurringTaskRule.frequencyDaily;
+                        _rangeEnd = null;
+                      }),
+                    ),
+                    ChoiceChip(
+                      label: const Text('工作日'),
+                      selected:
+                          _repeatFrequency ==
+                          RecurringTaskRule.frequencyWeekdays,
+                      onSelected: (_) => setState(() {
+                        _repeatFrequency = RecurringTaskRule.frequencyWeekdays;
+                        _rangeEnd = null;
+                      }),
+                    ),
+                    ChoiceChip(
+                      label: const Text('每周自定义'),
+                      selected:
+                          _repeatFrequency == RecurringTaskRule.frequencyWeekly,
+                      onSelected: (_) => setState(() {
+                        _repeatFrequency = RecurringTaskRule.frequencyWeekly;
+                        _rangeEnd = null;
+                      }),
+                    ),
+                  ],
+                ),
+                if (_repeatFrequency == RecurringTaskRule.frequencyWeekly) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: List.generate(7, (index) {
+                      final day = index + 1;
+                      final selected = _repeatWeekdays.contains(day);
+                      return FilterChip(
+                        label: Text(
+                          RecurringTaskRule.weekdayShortLabels[index],
+                        ),
+                        selected: selected,
+                        showCheckmark: false,
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        onSelected: (value) {
+                          setState(() {
+                            if (value) {
+                              _repeatWeekdays.add(day);
+                            } else if (_repeatWeekdays.length > 1) {
+                              _repeatWeekdays.remove(day);
+                            }
+                          });
+                        },
+                      );
+                    }),
+                  ),
+                ],
               ],
               const SizedBox(height: 16),
               Row(
@@ -316,7 +426,9 @@ class _AddTaskSheetState extends ConsumerState<AddTaskSheet> {
                   child: ClampedTextScale(
                     child: Text(
                       widget.task == null
-                          ? _rangeEnd == null
+                          ? _repeatFrequency != null
+                                ? '添加重复任务'
+                                : _rangeEnd == null
                                 ? '添加'
                                 : '添加到 ${_rangeEnd!.difference(_date).inDays + 1} 天'
                           : '保存',

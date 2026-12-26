@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/layout_utils.dart';
 import '../../data/models/focus_session.dart';
 import '../../providers/data_management_provider.dart';
+import '../stats/widgets/manual_session_sheet.dart';
 
 class SessionHistoryView extends ConsumerWidget {
   const SessionHistoryView({super.key});
@@ -11,7 +13,17 @@ class SessionHistoryView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final sessions = ref.watch(sessionHistoryProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('专注历史')),
+      appBar: AppBar(
+        title: const Text('专注历史'),
+        actions: [
+          TextButton.icon(
+            onPressed: () => ManualSessionSheet.show(context),
+            icon: const Icon(Icons.add_circle_outline, size: 18),
+            label: const ClampedTextScale(child: Text('补录')),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
       body: sessions.isEmpty
           ? const SafeArea(child: Center(child: Text('暂无专注记录')))
           : ListView.separated(
@@ -77,7 +89,7 @@ class _SessionCard extends ConsumerWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${DateFormat('yyyy年M月d日 HH:mm').format(start)} · ${session.subject}${session.isFlexible ? ' · 灵活计时' : ''}',
+                    '${DateFormat('yyyy年M月d日 HH:mm').format(start)} · ${session.subject}${session.isFlexible ? ' · 灵活计时' : ''}${session.isManual ? ' · 手动补录' : ''}',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall,
@@ -87,6 +99,17 @@ class _SessionCard extends ConsumerWidget {
                     durationLabel,
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
+                  if (session.note.trim().isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      session.note.trim(),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

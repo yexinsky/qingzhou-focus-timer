@@ -17,6 +17,10 @@ class SettingsRepository {
   static const String _ambientLoopPlaylistKey = 'ambient_loop_playlist';
   static const String _dailyGoalsKey = 'daily_goals_json';
   static const String _defaultDailyGoalKey = 'default_daily_goal';
+  static const String _themeModeKey = 'theme_mode';
+  static const String _autoStartBreakKey = 'auto_start_break';
+  static const String _autoStartNextFocusKey = 'auto_start_next_focus';
+  static const String _recurringRulesKey = 'recurring_task_rules_json';
 
   late SharedPreferences _prefs;
 
@@ -89,6 +93,25 @@ class SettingsRepository {
   int get defaultDailyGoal => _prefs.getInt(_defaultDailyGoalKey) ?? 8;
   Future<void> setDefaultDailyGoal(int count) =>
       _prefs.setInt(_defaultDailyGoalKey, count);
+
+  /// 外观模式：'system' | 'light' | 'dark'
+  String get themeMode => _prefs.getString(_themeModeKey) ?? 'system';
+  Future<void> setThemeMode(String mode) =>
+      _prefs.setString(_themeModeKey, mode);
+
+  bool get autoStartBreak => _prefs.getBool(_autoStartBreakKey) ?? false;
+  Future<void> setAutoStartBreak(bool enabled) =>
+      _prefs.setBool(_autoStartBreakKey, enabled);
+
+  bool get autoStartNextFocus =>
+      _prefs.getBool(_autoStartNextFocusKey) ?? false;
+  Future<void> setAutoStartNextFocus(bool enabled) =>
+      _prefs.setBool(_autoStartNextFocusKey, enabled);
+
+  /// 重复任务规则 JSON 列表
+  String get recurringRulesJson => _prefs.getString(_recurringRulesKey) ?? '[]';
+  Future<void> setRecurringRulesJson(String json) =>
+      _prefs.setString(_recurringRulesKey, json);
 
   String? getString(String key) => _prefs.getString(key);
   Future<bool> setString(String key, String value) =>
