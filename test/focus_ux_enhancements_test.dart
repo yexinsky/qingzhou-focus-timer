@@ -434,5 +434,87 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'tapping stop button during focus always prompts confirmation dialog before abandoning',
+      (tester) async {
+        final settingsRepo = await _initSettings({'strict_mode': false});
+        final taskRepo = _NoteAwareTaskRepository();
+        final notifier = TimerNotifier(taskRepo, settingsRepo);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              taskRepositoryProvider.overrideWithValue(taskRepo),
+              settingsRepositoryProvider.overrideWithValue(settingsRepo),
+              timerProvider.overrideWith((_) => notifier),
+            ],
+            child: const MaterialApp(home: FocusView()),
+          ),
+        );
+        await tester.pump();
+
+        notifier.startTimer();
+        await tester.pump();
+        expect(notifier.state.state, TimerState.running);
+
+        // 点击停止按钮应弹出二次确认，避免误触（运行态存在常驻呼吸动画，使用定长 pump）
+        await tester.tap(find.byIcon(Icons.stop_outlined));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('放弃本次专注？'), findsOneWidget);
+        expect(find.text('继续专注'), findsOneWidget);
+        expect(find.text('确认放弃'), findsOneWidget);
+
+        // 点「继续专注」保留当前计时
+        await tester.tap(find.text('继续专注'));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(notifier.state.state, TimerState.running);
+
+        // 再次点击停止并点「确认放弃」后回到待开始
+        await tester.tap(find.byIcon(Icons.stop_outlined));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(find.text('确认放弃'));
+        await tester.pumpAndSettle();
+        expect(notifier.state.state, TimerState.idle);
+      },
+    );
+
+    testWidgets('switching to flexible timer mode hides fixed duration chips', (
+      tester,
+    ) async {
+      final settingsRepo = await _initSettings();
+      final taskRepo = _NoteAwareTaskRepository();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            taskRepositoryProvider.overrideWithValue(taskRepo),
+            settingsRepositoryProvider.overrideWithValue(settingsRepo),
+          ],
+          child: const MaterialApp(home: FocusView()),
+        ),
+      );
+      await tester.pump();
+
+      // 默认固定计时模式显示固定时长胶囊与自定义入口
+      expect(find.text('25分钟'), findsOneWidget);
+      expect(find.text('45分钟'), findsOneWidget);
+      expect(find.text('60分钟'), findsOneWidget);
+      expect(find.text('自定义'), findsOneWidget);
+
+      // 切换至灵活计时后不应显示固定时长胶囊
+      await tester.tap(find.text('灵活计时'));
+      await tester.pumpAndSettle();
+      expect(find.text('25分钟'), findsNothing);
+      expect(find.text('45分钟'), findsNothing);
+      expect(find.text('60分钟'), findsNothing);
+      expect(find.text('自定义'), findsNothing);
+
+      // 切回固定计时后恢复显示
+      await tester.tap(find.text('固定计时'));
+      await tester.pumpAndSettle();
+      expect(find.text('25分钟'), findsOneWidget);
+      expect(find.text('自定义'), findsOneWidget);
+    });
   });
 }
