@@ -93,6 +93,13 @@ class TaskRepository {
   Future<void> addSession(FocusSession session) =>
       _sessionBox.put(session.id, session);
 
+  Future<void> updateSessionNote(String sessionId, String note) async {
+    final session = _sessionBox.get(sessionId);
+    if (session != null) {
+      await _sessionBox.put(sessionId, session.copyWith(note: note));
+    }
+  }
+
   List<FocusSession> getAllSessions() =>
       _sessionBox.values.toList()
         ..sort((a, b) => b.startTime.compareTo(a.startTime));

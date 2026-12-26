@@ -22,6 +22,8 @@ class FocusSession extends HiveObject {
   final String dateKey;
   @HiveField(8, defaultValue: 'countdown')
   final String timerMode;
+  @HiveField(9, defaultValue: '')
+  final String note;
 
   FocusSession({
     required this.id,
@@ -33,9 +35,11 @@ class FocusSession extends HiveObject {
     required this.type,
     required this.dateKey,
     this.timerMode = 'countdown',
+    this.note = '',
   });
 
   bool get isFlexible => timerMode == 'stopwatch';
+  bool get isManual => timerMode == 'manual';
 
   FocusSession copyWith({
     String? id,
@@ -47,6 +51,7 @@ class FocusSession extends HiveObject {
     String? type,
     String? dateKey,
     String? timerMode,
+    String? note,
   }) => FocusSession(
     id: id ?? this.id,
     taskId: taskId ?? this.taskId,
@@ -57,6 +62,7 @@ class FocusSession extends HiveObject {
     type: type ?? this.type,
     dateKey: dateKey ?? this.dateKey,
     timerMode: timerMode ?? this.timerMode,
+    note: note ?? this.note,
   );
 
   Map<String, dynamic> toJson() => {
@@ -69,6 +75,7 @@ class FocusSession extends HiveObject {
     'type': type,
     'dateKey': dateKey,
     'timerMode': timerMode,
+    'note': note,
   };
 
   factory FocusSession.fromJson(Map<String, dynamic> json) => FocusSession(
@@ -81,5 +88,6 @@ class FocusSession extends HiveObject {
     type: json['type'] as String,
     dateKey: json['dateKey'] as String,
     timerMode: json['timerMode'] as String? ?? 'countdown',
+    note: json['note'] as String? ?? '',
   );
 }

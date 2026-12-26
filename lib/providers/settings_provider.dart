@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/repositories/settings_repository.dart';
 import 'timer_provider.dart';
@@ -13,6 +14,10 @@ class SettingsState {
   final bool screenAlwaysOn;
   final String dailyGoalsJson;
   final int defaultDailyGoal;
+  final ThemeMode themeMode;
+  final bool autoStartBreak;
+  final bool autoStartNextFocus;
+  final String recurringRulesJson;
 
   SettingsState({
     required this.focusDuration,
@@ -25,6 +30,10 @@ class SettingsState {
     required this.screenAlwaysOn,
     this.dailyGoalsJson = '{}',
     this.defaultDailyGoal = 8,
+    this.themeMode = ThemeMode.system,
+    this.autoStartBreak = false,
+    this.autoStartNextFocus = false,
+    this.recurringRulesJson = '[]',
   });
 
   SettingsState copyWith({
@@ -38,6 +47,10 @@ class SettingsState {
     bool? screenAlwaysOn,
     String? dailyGoalsJson,
     int? defaultDailyGoal,
+    ThemeMode? themeMode,
+    bool? autoStartBreak,
+    bool? autoStartNextFocus,
+    String? recurringRulesJson,
   }) {
     return SettingsState(
       focusDuration: focusDuration ?? this.focusDuration,
@@ -50,9 +63,25 @@ class SettingsState {
       screenAlwaysOn: screenAlwaysOn ?? this.screenAlwaysOn,
       dailyGoalsJson: dailyGoalsJson ?? this.dailyGoalsJson,
       defaultDailyGoal: defaultDailyGoal ?? this.defaultDailyGoal,
+      themeMode: themeMode ?? this.themeMode,
+      autoStartBreak: autoStartBreak ?? this.autoStartBreak,
+      autoStartNextFocus: autoStartNextFocus ?? this.autoStartNextFocus,
+      recurringRulesJson: recurringRulesJson ?? this.recurringRulesJson,
     );
   }
 }
+
+ThemeMode _parseThemeMode(String raw) => switch (raw) {
+  'light' => ThemeMode.light,
+  'dark' => ThemeMode.dark,
+  _ => ThemeMode.system,
+};
+
+String _serializeThemeMode(ThemeMode mode) => switch (mode) {
+  ThemeMode.light => 'light',
+  ThemeMode.dark => 'dark',
+  ThemeMode.system => 'system',
+};
 
 final settingsProvider = StateNotifierProvider<SettingsNotifier, SettingsState>(
   (ref) {
@@ -77,6 +106,10 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
           screenAlwaysOn: _settingsRepo.screenAlwaysOn,
           dailyGoalsJson: _settingsRepo.dailyGoalsJson,
           defaultDailyGoal: _settingsRepo.defaultDailyGoal,
+          themeMode: _parseThemeMode(_settingsRepo.themeMode),
+          autoStartBreak: _settingsRepo.autoStartBreak,
+          autoStartNextFocus: _settingsRepo.autoStartNextFocus,
+          recurringRulesJson: _settingsRepo.recurringRulesJson,
         ),
       );
 
@@ -129,5 +162,25 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
   Future<void> setDailyGoalsJson(String json) async {
     await _settingsRepo.setDailyGoalsJson(json);
     state = state.copyWith(dailyGoalsJson: json);
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    await _settingsRepo.setThemeMode(_serializeThemeMode(mode));
+    state = state.copyWith(themeMode: mode);
+  }
+
+  Future<void> setAutoStartBreak(bool enabled) async {
+    await _settingsRepo.setAutoStartBreak(enabled);
+    state = state.copyWith(autoStartBreak: enabled);
+  }
+
+  Future<void> setAutoStartNextFocus(bool enabled) async {
+    await _settingsRepo.setAutoStartNextFocus(enabled);
+    state = state.copyWith(autoStartNextFocus: enabled);
+  }
+
+  Future<void> setRecurringRulesJson(String json) async {
+    await _settingsRepo.setRecurringRulesJson(json);
+    state = state.copyWith(recurringRulesJson: json);
   }
 }
