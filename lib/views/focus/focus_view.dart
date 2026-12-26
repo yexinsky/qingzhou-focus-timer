@@ -91,7 +91,8 @@ class _FocusViewState extends ConsumerState<FocusView>
 
   void _showAbandonConfirm() {
     final settings = ref.read(settingsProvider);
-    if (settings.strictMode) {
+    final isBreak = ref.read(timerProvider).sessionType != SessionType.focus;
+    if (settings.strictMode && !isBreak) {
       showDialog(
         context: context,
         builder: (context) => _StrictModeConfirmDialog(
@@ -101,9 +102,33 @@ class _FocusViewState extends ConsumerState<FocusView>
           },
         ),
       );
-    } else {
-      ref.read(timerProvider.notifier).abandonSession();
+      return;
     }
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(isBreak ? '结束当前休息？' : '放弃本次专注？'),
+        content: Text(isBreak ? '确定要提前结束当前休息吗？' : '当前已专注的时间将不会被记录，确定要放弃吗？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(isBreak ? '继续休息' : '继续专注'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              ref.read(timerProvider.notifier).abandonSession();
+              Navigator.pop(context);
+            },
+            child: Text(isBreak ? '确认结束' : '确认放弃'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -138,9 +163,10 @@ class _FocusViewState extends ConsumerState<FocusView>
     final showModeSelector =
         timerState.sessionType == SessionType.focus &&
         timerState.state == TimerState.idle;
-    // 分钟栏跟着计时内容走（见 build 内的注释），只在「未开始」时出现；
-    // 与改造前一致——一旦开始计时就不再需要改时长。
-    final showDurationChips = timerState.state == TimerState.idle;
+    // 分钟栏跟着计时内容走（见 build 内的注释），只在「固定计时 + 未开始」时出现；
+    // 切换到灵活计时（正计时）或开始计时后均不再展示固定时长选项。
+    final showDurationChips =
+        timerState.state == TimerState.idle && !timerState.isFlexible;
 
     return Scaffold(
       // 页面本身没有输入框，但保持默认的键盘避让：若将来在内容区出现输入，
