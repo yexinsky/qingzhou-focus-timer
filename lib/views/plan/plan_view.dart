@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/adaptive_bottom_sheet.dart';
 import '../../providers/daily_goal_provider.dart';
+import '../../providers/recurring_task_provider.dart';
 import '../../providers/stats_provider.dart';
 import '../../providers/task_provider.dart';
 import '../../providers/timer_provider.dart';
 import '../../data/models/task.dart';
 import 'widgets/daily_goal_card.dart';
 import 'widgets/month_calendar.dart';
+import 'widgets/recurring_rules_sheet.dart';
 import 'widgets/task_card.dart';
 import 'widgets/add_task_sheet.dart';
 
@@ -75,7 +78,27 @@ class _PlanViewState extends ConsumerState<PlanView> {
             notifier.updateTask(tasks.first);
           }
         },
+        onSaveRecurring: (rule) async {
+          final recurring = ref.read(recurringTaskRulesProvider.notifier);
+          await recurring.addRule(rule);
+          final added = await recurring.materializeForDate(
+            ref.read(selectedPlanDateProvider),
+            ref.read(taskRepositoryProvider),
+          );
+          if (added && mounted) {
+            ref.read(tasksProvider.notifier).refresh();
+            ref.read(statsRefreshProvider.notifier).state++;
+          }
+        },
       ),
+    );
+  }
+
+  void _showRecurringRulesSheet() {
+    showAdaptiveBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const RecurringRulesSheet(),
     );
   }
 
@@ -84,9 +107,34 @@ class _PlanViewState extends ConsumerState<PlanView> {
     ref.read(calendarMonthProvider.notifier).state = _monthKeyOf(date);
   }
 
-  void _start(Task task) {
+  Future<void> _start(Task task) async {
+    final timerState = ref.read(timerProvider).state;
+    if (timerState == TimerState.running || timerState == TimerState.paused) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('切换专注任务'),
+          content: Text('当前有专注正在进行，是否切换为「${task.title}」？'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('切换并开始'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
     ref.read(timerProvider.notifier).selectTask(task);
     ref.read(timerProvider.notifier).startTimer(task: task);
+    if (!mounted) return;
+    if (GoRouter.maybeOf(context) != null) {
+      context.go('/focus');
+    }
   }
 
   @override
@@ -140,6 +188,12 @@ class _PlanViewState extends ConsumerState<PlanView> {
                         style: Theme.of(context).textTheme.headlineMedium
                             ?.copyWith(fontWeight: FontWeight.w300),
                       ),
+                    ),
+                    IconButton(
+                      onPressed: _showRecurringRulesSheet,
+                      tooltip: '重复',
+                      icon: const Icon(Icons.repeat_rounded, size: 20),
+                      visualDensity: VisualDensity.compact,
                     ),
                     TextButton.icon(
                       onPressed: () => _selectDate(DateTime.now()),
