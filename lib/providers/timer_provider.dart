@@ -28,6 +28,8 @@ class TimerStateData {
   final String? currentSubject;
   final int completedSessions;
   final FocusTimerMode focusTimerMode;
+  final String? lastCompletedSessionId;
+  final String lastCompletedSessionNote;
 
   TimerStateData({
     required this.timeLeft,
@@ -38,6 +40,8 @@ class TimerStateData {
     this.currentSubject,
     this.completedSessions = 0,
     this.focusTimerMode = FocusTimerMode.countdown,
+    this.lastCompletedSessionId,
+    this.lastCompletedSessionNote = '',
   });
 
   TimerStateData copyWith({
@@ -49,8 +53,11 @@ class TimerStateData {
     String? currentSubject,
     int? completedSessions,
     FocusTimerMode? focusTimerMode,
+    String? lastCompletedSessionId,
+    String? lastCompletedSessionNote,
     bool clearTask = false,
     bool clearSubject = false,
+    bool clearLastSession = false,
   }) => TimerStateData(
     timeLeft: timeLeft ?? this.timeLeft,
     totalTime: totalTime ?? this.totalTime,
@@ -62,6 +69,12 @@ class TimerStateData {
         : (currentSubject ?? this.currentSubject),
     completedSessions: completedSessions ?? this.completedSessions,
     focusTimerMode: focusTimerMode ?? this.focusTimerMode,
+    lastCompletedSessionId: clearLastSession
+        ? null
+        : (lastCompletedSessionId ?? this.lastCompletedSessionId),
+    lastCompletedSessionNote: clearLastSession
+        ? ''
+        : (lastCompletedSessionNote ?? this.lastCompletedSessionNote),
   );
 
   bool get isFlexible => focusTimerMode == FocusTimerMode.stopwatch;
@@ -156,6 +169,9 @@ class TimerNotifier extends StateNotifier<TimerStateData>
         focusTimerMode: FocusTimerMode.values.byName(
           data['focusTimerMode'] as String? ?? 'countdown',
         ),
+        lastCompletedSessionId: data['lastCompletedSessionId'] as String?,
+        lastCompletedSessionNote:
+            data['lastCompletedSessionNote'] as String? ?? '',
       );
       _startedAt = data['startedAt'] as int?;
       _endsAt = data['endsAt'] as int?;
@@ -214,6 +230,8 @@ class TimerNotifier extends StateNotifier<TimerStateData>
       'subject': state.currentSubject,
       'completedSessions': state.completedSessions,
       'focusTimerMode': state.focusTimerMode.name,
+      'lastCompletedSessionId': state.lastCompletedSessionId,
+      'lastCompletedSessionNote': state.lastCompletedSessionNote,
       'startedAt': _startedAt,
       'endsAt': _endsAt,
     }),
@@ -270,7 +288,10 @@ class TimerNotifier extends StateNotifier<TimerStateData>
     final now = _now().millisecondsSinceEpoch;
     _startedAt ??= now;
     _endsAt = state.isFlexible ? now : now + state.timeLeft * 1000;
-    state = state.copyWith(state: TimerState.running);
+    state = state.copyWith(
+      state: TimerState.running,
+      clearLastSession: state.sessionType == SessionType.focus,
+    );
     _persistSnapshot();
     _startTicker();
     unawaited(_scheduleEndReminder());
@@ -343,6 +364,7 @@ class TimerNotifier extends StateNotifier<TimerStateData>
       timeLeft: state.isFlexible ? 0 : duration,
       totalTime: state.isFlexible ? 0 : duration,
       state: TimerState.idle,
+      clearLastSession: true,
     );
     _clearSnapshot();
     unawaited(_cancelEndReminder());
@@ -364,13 +386,14 @@ class TimerNotifier extends StateNotifier<TimerStateData>
     if (_completing || state.state != TimerState.running) return;
     _completing = true;
     _timer?.cancel();
+    final completedType = state.sessionType;
     state = state.copyWith(timeLeft: 0, state: TimerState.completed);
     // 预排提醒已在结束时刻由系统送达（或已过期望时刻），这里撤销避免残留
     await _cancelEndReminder();
     // 会话落库成功后才写 completed 快照：若在两者之间被杀进程，磁盘快照仍是
     // running + 已过的结束时刻，重启后墙钟校时会立即重新触发完成，避免丢单；
     // 会话 id 由开始时间派生，重触发时覆盖同一条记录，不会重复计数。
-    if (state.sessionType == SessionType.focus && _startedAt != null) {
+    if (completedType == SessionType.focus && _startedAt != null) {
       final session = FocusSession(
         id: 'focus-countdown-${_startedAt!}',
         taskId: state.currentTask?.id,
@@ -386,7 +409,11 @@ class TimerNotifier extends StateNotifier<TimerStateData>
       try {
         await _taskRepo.addSession(session);
         _onSessionRecorded?.call();
-        state = state.copyWith(completedSessions: state.completedSessions + 1);
+        state = state.copyWith(
+          completedSessions: state.completedSessions + 1,
+          lastCompletedSessionId: session.id,
+          lastCompletedSessionNote: '',
+        );
       } catch (e) {
         debugPrint('专注会话落库失败，本次专注记录丢失：$e');
       }
@@ -394,7 +421,7 @@ class TimerNotifier extends StateNotifier<TimerStateData>
     await _persistSnapshot();
     try {
       await _feedbackService?.notifySessionCompleted(
-        isFocusSession: state.sessionType == SessionType.focus,
+        isFocusSession: completedType == SessionType.focus,
         notificationsEnabled: _settingsRepo.notificationEnabled,
         vibrationEnabled: _settingsRepo.vibrationEnabled,
       );
@@ -406,6 +433,13 @@ class TimerNotifier extends StateNotifier<TimerStateData>
     _completing = false;
     await _persistSnapshot();
     _updateKeepAlive();
+    if (!mounted) return;
+    if (completedType == SessionType.focus && _settingsRepo.autoStartBreak) {
+      startBreak(startImmediately: true);
+    } else if (completedType != SessionType.focus &&
+        _settingsRepo.autoStartNextFocus) {
+      switchToFocus(startImmediately: true);
+    }
   }
 
   String _dateKey(DateTime date) =>
@@ -447,6 +481,7 @@ class TimerNotifier extends StateNotifier<TimerStateData>
       state: TimerState.idle,
       sessionType: type,
       clearTask: clearTask,
+      clearLastSession: type == SessionType.focus,
     );
     _persistSnapshot();
   }
@@ -505,11 +540,27 @@ class TimerNotifier extends StateNotifier<TimerStateData>
     _startedAt = null;
     _endsAt = null;
     _completing = false;
-    state = state.copyWith(timeLeft: 0, totalTime: 0, state: TimerState.idle);
+    state = state.copyWith(
+      timeLeft: 0,
+      totalTime: 0,
+      state: TimerState.idle,
+      lastCompletedSessionId: session.id,
+      lastCompletedSessionNote: '',
+    );
     await _clearSnapshot();
     unawaited(_cancelEndReminder());
     _updateKeepAlive();
     return true;
+  }
+
+  Future<void> saveLastSessionNote(String note) async {
+    final sessionId = state.lastCompletedSessionId;
+    if (sessionId == null) return;
+    final trimmed = note.trim();
+    await _taskRepo.updateSessionNote(sessionId, trimmed);
+    state = state.copyWith(lastCompletedSessionNote: trimmed);
+    _onSessionRecorded?.call();
+    await _persistSnapshot();
   }
 
   void setDuration(int minutes) {
