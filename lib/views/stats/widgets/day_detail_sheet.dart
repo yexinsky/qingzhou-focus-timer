@@ -1,14 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/time_formatter.dart';
 import '../../../data/models/daily_stats.dart';
+import '../../../data/models/focus_session.dart';
 
 class DayDetailSheet extends StatelessWidget {
   final DailyStats stats;
   final DateTime date;
+  final List<FocusSession> sessions;
 
-  const DayDetailSheet({super.key, required this.stats, required this.date});
+  const DayDetailSheet({
+    super.key,
+    required this.stats,
+    required this.date,
+    this.sessions = const [],
+  });
 
   static const _weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 
@@ -97,7 +105,11 @@ class DayDetailSheet extends StatelessWidget {
                       const SizedBox(height: 24),
                       _buildSubjectBreakdown(context),
                     ],
-                    if (stats.totalMinutes == 0) ...[
+                    if (sessions.isNotEmpty) ...[
+                      const SizedBox(height: 24),
+                      _buildSessionList(context),
+                    ],
+                    if (stats.totalMinutes == 0 && sessions.isEmpty) ...[
                       const SizedBox(height: 24),
                       Text(
                         '这天没有专注记录',
@@ -191,6 +203,115 @@ class DayDetailSheet extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildSessionList(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '专注记录',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(
+            context,
+          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 12),
+        for (final session in sessions) _buildSessionTile(context, session),
+      ],
+    );
+  }
+
+  Widget _buildSessionTile(BuildContext context, FocusSession session) {
+    final color = AppColors.getSubjectColor(session.subject);
+    final start = DateTime.fromMillisecondsSinceEpoch(session.startTime);
+    final durationLabel = session.duration < 60
+        ? '${session.duration}秒'
+        : '${session.duration ~/ 60}分钟';
+    final meta =
+        '${DateFormat('HH:mm').format(start)} · ${session.subject}'
+        '${session.isFlexible ? ' · 灵活计时' : ''}'
+        '${session.isManual ? ' · 手动补录' : ''}';
+    final trimmedNote = session.note.trim();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    session.taskTitle?.trim().isNotEmpty == true
+                        ? session.taskTitle!
+                        : '自由专注',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Text(
+                      durationLabel,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.only(left: 16, top: 2),
+              child: Text(
+                meta,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
+              ),
+            ),
+            if (trimmedNote.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(left: 16, top: 4),
+                child: Text(
+                  trimmedNote,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.textSecondary.withValues(alpha: 0.85),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
