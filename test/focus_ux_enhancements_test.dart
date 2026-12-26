@@ -10,6 +10,7 @@ import 'package:qingzhou_focus/providers/subject_provider.dart';
 import 'package:qingzhou_focus/providers/timer_provider.dart';
 import 'package:qingzhou_focus/views/focus/focus_view.dart';
 import 'package:qingzhou_focus/views/focus/widgets/custom_duration_sheet.dart';
+import 'package:qingzhou_focus/views/focus/widgets/timer_ring.dart';
 import 'package:qingzhou_focus/views/settings/settings_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -502,19 +503,26 @@ void main() {
       expect(find.text('60分钟'), findsOneWidget);
       expect(find.text('自定义'), findsOneWidget);
 
-      // 切换至灵活计时后不应显示固定时长胶囊
+      final modeTopBefore = tester.getTopLeft(find.text('固定计时')).dy;
+      final ringTopBefore = tester.getTopLeft(find.byType(TimerRing)).dy;
+
+      // 切换至灵活计时后不应显示固定时长胶囊，且切换栏与计时环位置不发生偏移
       await tester.tap(find.text('灵活计时'));
       await tester.pumpAndSettle();
       expect(find.text('25分钟'), findsNothing);
       expect(find.text('45分钟'), findsNothing);
       expect(find.text('60分钟'), findsNothing);
       expect(find.text('自定义'), findsNothing);
+      expect(tester.getTopLeft(find.text('固定计时')).dy, modeTopBefore);
+      expect(tester.getTopLeft(find.byType(TimerRing)).dy, ringTopBefore);
 
-      // 切回固定计时后恢复显示
+      // 切回固定计时后恢复显示，且位置保持稳定
       await tester.tap(find.text('固定计时'));
       await tester.pumpAndSettle();
       expect(find.text('25分钟'), findsOneWidget);
       expect(find.text('自定义'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('固定计时')).dy, modeTopBefore);
+      expect(tester.getTopLeft(find.byType(TimerRing)).dy, ringTopBefore);
     });
   });
 }
