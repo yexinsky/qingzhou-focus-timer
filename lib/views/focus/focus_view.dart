@@ -163,10 +163,9 @@ class _FocusViewState extends ConsumerState<FocusView>
     final showModeSelector =
         timerState.sessionType == SessionType.focus &&
         timerState.state == TimerState.idle;
-    // 分钟栏跟着计时内容走（见 build 内的注释），只在「固定计时 + 未开始」时出现；
-    // 切换到灵活计时（正计时）或开始计时后均不再展示固定时长选项。
-    final showDurationChips =
-        timerState.state == TimerState.idle && !timerState.isFlexible;
+    // 分钟栏槽位在「未开始」态恒定保留固定高度：
+    // 切换「固定计时 / 灵活计时」时仅在槽位内淡入淡出，避免模式切换按钮与计时环整体上下跳动。
+    final showIdleBottomSlot = timerState.state == TimerState.idle;
 
     return Scaffold(
       // 页面本身没有输入框，但保持默认的键盘避让：若将来在内容区出现输入，
@@ -257,14 +256,34 @@ class _FocusViewState extends ConsumerState<FocusView>
                                 subjectColor,
                                 ringSize,
                               ),
-                              // 分钟栏跟着计时环走，不钉在屏幕底部：
-                              // 它是「选择本次专注多久」的输入控件，与环是同一组
-                              // 语义（上面选方式、中间看时长、下面选时长），
-                              // 贴底会让它看起来像一条全局工具栏，
-                              // 且和底栏只隔一条分隔线，视觉发黏。
-                              if (showDurationChips) ...[
+                              // 分钟栏槽位固定高度：固定计时展示时长胶囊，灵活计时保持同高空白，
+                              // 确保切换模式时顶部切换器与中央计时环位置完全不发生偏移。
+                              if (showIdleBottomSlot) ...[
                                 const SizedBox(height: 28),
-                                _buildDurationChips(timerState),
+                                SizedBox(
+                                  height: 46,
+                                  child: Center(
+                                    child: AnimatedSwitcher(
+                                      duration: const Duration(
+                                        milliseconds: 220,
+                                      ),
+                                      switchInCurve: Curves.easeOutCubic,
+                                      switchOutCurve: Curves.easeInCubic,
+                                      child: timerState.isFlexible
+                                          ? const SizedBox.shrink(
+                                              key: ValueKey('flexible_empty'),
+                                            )
+                                          : KeyedSubtree(
+                                              key: const ValueKey(
+                                                'duration_chips',
+                                              ),
+                                              child: _buildDurationChips(
+                                                timerState,
+                                              ),
+                                            ),
+                                    ),
+                                  ),
+                                ),
                               ],
                               // 光学居中：主视觉略高于几何中心更好看，
                               // 环下方留一点余量，不至于整簇贴到操作区上。
@@ -743,17 +762,72 @@ class _FocusViewState extends ConsumerState<FocusView>
   }
 
   Widget _buildModeSelector(TimerStateData timerState) {
-    // 分段按钮必须挤在一行里，字号放大到 1.4 倍以上时统一封顶，避免横向撑破。
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final accent = dark ? AppColors.primaryDark : AppColors.primaryLight;
+    final trackColor = dark
+        ? Colors.white.withValues(alpha: 0.06)
+        : AppColors.dividerLight.withValues(alpha: 0.55);
+    final pillColor = dark
+        ? accent.withValues(alpha: 0.20)
+        : AppColors.cardLight;
+
+    Widget buildSegment(FocusTimerMode mode, String label) {
+      final selected = timerState.focusTimerMode == mode;
+      return GestureDetector(
+        onTap: () => ref.read(timerProvider.notifier).setFocusTimerMode(mode),
+        behavior: HitTestBehavior.opaque,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeInOutCubic,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+          decoration: BoxDecoration(
+            color: selected ? pillColor : Colors.transparent,
+            borderRadius: BorderRadius.circular(19),
+            boxShadow: selected && !dark
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.05),
+                      blurRadius: 6,
+                      offset: const Offset(0, 1),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              letterSpacing: 0.3,
+              color: selected
+                  ? accent
+                  : (dark
+                        ? AppColors.textSecondaryDark
+                        : AppColors.textSecondary),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // 与院校页统一的「浅色轨道 + 浮起药丸」分段设计，去除 Material 3 默认粗外框。
     return ClampedTextScale(
-      child: SegmentedButton<FocusTimerMode>(
-        segments: const [
-          ButtonSegment(value: FocusTimerMode.countdown, label: Text('固定计时')),
-          ButtonSegment(value: FocusTimerMode.stopwatch, label: Text('灵活计时')),
-        ],
-        selected: {timerState.focusTimerMode},
-        onSelectionChanged: (value) =>
-            ref.read(timerProvider.notifier).setFocusTimerMode(value.first),
-        showSelectedIcon: false,
+      maxScaleFactor: 1.3,
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: trackColor,
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            buildSegment(FocusTimerMode.countdown, '固定计时'),
+            buildSegment(FocusTimerMode.stopwatch, '灵活计时'),
+          ],
+        ),
       ),
     );
   }
@@ -944,6 +1018,7 @@ class _ControlButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -952,22 +1027,37 @@ class _ControlButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: isPrimary
               ? (primaryColor ?? AppColors.primaryLight)
-              : (Theme.of(context).brightness == Brightness.dark
-                        ? AppColors.dividerDark
-                        : AppColors.dividerLight)
-                    .withValues(alpha: 0.5),
+              : (isDark
+                    ? Colors.white.withValues(alpha: 0.07)
+                    : AppColors.cardLight),
           shape: BoxShape.circle,
+          border: isPrimary
+              ? null
+              : Border.all(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : AppColors.dividerLight.withValues(alpha: 0.9),
+                  width: 0.8,
+                ),
           boxShadow: isPrimary
               ? [
                   BoxShadow(
                     color: (primaryColor ?? AppColors.primaryLight).withValues(
-                      alpha: 0.3,
+                      alpha: 0.28,
                     ),
                     blurRadius: 20,
                     offset: const Offset(0, 8),
                   ),
                 ]
-              : null,
+              : (!isDark
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.04),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                    : null),
         ),
         child: Icon(
           icon,
