@@ -1,11 +1,11 @@
 {
   "//": "应用内更新清单：发布新版本时更新 version/buildNumber/releaseNotes/downloadUrl/sha256，并同步 pubspec.yaml 的 version 字段。downloadUrls 可按平台（android/ios 等）覆盖 downloadUrl。",
-  "version": "1.2.6",
-  "buildNumber": 9,
-  "releaseNotes": "全应用多端布局适配：小屏、横屏、平板、系统字体放大与键盘弹起下不再有按钮被遮挡或内容溢出；专注页重排（分钟栏随计时环排布、顶部状态与费曼入口归位）；院校页切换栏与搜索框重做；新增品牌启动页",
-  "downloadUrl": "https://github.com/yexinsky/qingzhou-focus-timer/releases/tag/v1.2.6",
+  "version": "1.3.0",
+  "buildNumber": 10,
+  "releaseNotes": "v1.3.0 体验全面升级：新增专注页氛围音快捷控制、外观主题手动切换、自动流转开关与自定义专注时长；新增单次专注复盘短记、离线专注手动补录、重复任务每日打卡规则与计划页点击任务直达专注；新增连续学习天数/个人最佳纪录与精美学习日签周报分享卡片；修复专注模式切换位移并统一优化全局按钮边框与放弃二次确认",
+  "downloadUrl": "https://github.com/yexinsky/qingzhou-focus-timer/releases/tag/v1.3.0",
   "downloadUrls": {
-    "android": "https://github.com/yexinsky/qingzhou-focus-timer/releases/download/v1.2.6/qingzhou-focus-v1.2.6.apk"
+    "android": "https://github.com/yexinsky/qingzhou-focus-timer/releases/download/v1.3.0/qingzhou-focus-v1.3.0.apk"
   },
-  "sha256": "9324d0237a4fe47617b7c7990a8283dfa6f13c950987cda4821d35f7aedce8e0"
+  "sha256": "aa2d503749c691449a379570865b192e6d2cf4a2d7893c79bf7acfc0f265b4cc"
 }
